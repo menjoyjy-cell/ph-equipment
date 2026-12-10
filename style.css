@@ -192,6 +192,14 @@ dialog::backdrop{background:#2a0a2eb3}
 .bar{border-top:var(--edge);background:var(--lemon)}
 @media(max-width:620px){h1{font-size:1.15rem}nav a{background:none}#dlgBorrow{border:0;box-shadow:none}}
 
+.f .chk{display:flex;align-items:center;gap:.5rem;font-weight:400;margin:.3rem 0 0;min-height:40px}
+.chk input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--pink)}
+input:disabled{background:#eee8eb}
+.tel{display:inline-block;margin-top:.35rem;padding:.3rem .85rem;border:var(--edge);border-radius:99px;background:#fff;color:var(--ink);font-weight:600;text-decoration:none}
+.tel:hover{background:var(--neon)}
+.rinfo{display:grid;background:var(--lemon);border:var(--edge);border-radius:var(--r);padding:.8rem 1rem}
+.rinfo strong{font-size:1.25rem}.rinfo .sub{color:var(--ink)}
+
 /* ---------- ไอคอนและหัวเว็บ ---------- */
 .sprite{position:absolute}
 .ic{width:1.7em;height:1.7em;flex:none;vertical-align:-.5em;margin-right:.45em}
