@@ -235,11 +235,13 @@
     this.querySelectorAll('[aria-invalid]').forEach(function (n) { n.removeAttribute('aria-invalid'); });
     var digits = $('phone').value.replace(/\D/g, '');
     if (!$('borrower').value.trim()) return invalid('borrower', 'กรุณากรอกชื่อ–นามสกุลผู้ยืม', 'borrowErr');
-    if ($('phone').value.trim() && (digits.length < 9 || digits.length > 10)) return invalid('phone', 'เบอร์โทรต้องมี 9–10 หลัก', 'borrowErr');
+    if (!$('isStaff').checked && !/^\d{8,13}$/.test($('studentId').value.trim())) return invalid('studentId', 'กรุณากรอกรหัสนักศึกษาเป็นตัวเลข', 'borrowErr');
+    if (digits.length < 9 || digits.length > 10) return invalid('phone', 'กรุณากรอกเบอร์โทร 9–10 หลัก', 'borrowErr');
     if (!$('borrowDate').value) return invalid('borrowDate', 'กรุณาเลือกวันที่ยืม', 'borrowErr');
     if ($('dueDate').value && $('dueDate').value < $('borrowDate').value) return invalid('dueDate', 'กำหนดคืนต้องไม่ก่อนวันที่ยืม', 'borrowErr');
     var p = {};
     ['borrower', 'department', 'phone', 'issuer', 'borrowDate', 'dueDate', 'purpose', 'note'].forEach(function (k) { p[k] = $(k).value; });
+    p.isStaff = $('isStaff').checked; p.studentId = $('studentId').value.trim();
     p.items = state.cart.map(function (l) { return { itemKey: l.key, customItemName: l.key === 'OTHER' ? l.name : '', quantity: l.qty }; });
     state.requestId = state.requestId || newId();
     var done = busy($('borrowBtn'), 'กำลังบันทึก…'), slip = state.cart.slice();
@@ -247,7 +249,7 @@
     try {
       var r = await call({ action: 'borrow', requestId: state.requestId, website: $('website').value, payload: p });
       done(); state.requestId = ''; state.cart = [];
-      $('dlgBorrow').close(); this.reset();
+      $('dlgBorrow').close(); this.reset(); $('studentId').disabled = false;
       if (r.items) update(r.items); else { render(); load(); }
       $('doneBody').replaceChildren(el('p', {}, r.message), r.transactionId && !r.message.includes(r.transactionId) ? el('p', {}, 'เลขที่ใบยืม ' + r.transactionId) : null,
         el('p', { class: 'sub' }, 'ผู้ยืม ' + p.borrower + (p.dueDate ? ' · กำหนดคืน ' + thai(p.dueDate) : '')),
@@ -282,9 +284,15 @@
   }
   function open(loans) { state.loans = loans; $('login').hidden = true; $('staff').hidden = false; renderLoans(); }
   function late(x) { var d = slashToIso(x.dueDate); return !!d && d < today(); }
+  function who(r) { r = tidy(r); var m = /^(\d{8,13})(@|$)/.exec(r); return m ? 'รหัส ' + m[1] : r; }
+  function telLink(p) {
+    var d = String(p || '').replace(/\D/g, '');
+    if (/^[689]\d{8}$/.test(d)) d = '0' + d;   // ชีตตัดเลข 0 ตัวหน้าของเบอร์มือถือในใบยืมเก่า
+    return d.length < 9 ? null : el('a', { class: 'tel', href: 'tel:' + d }, 'โทร ' + d.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3'));
+  }
   function renderLoans() {
     var q = fold($('lq').value);
-    var rows = state.loans.filter(function (x) { return !q || fold([x.transactionId, x.borrower, x.department, x.phone, x.name, x.assetCode].join(' ')).includes(q); });
+    var rows = state.loans.filter(function (x) { return !q || fold([x.transactionId, x.borrower, x.department, x.phone, x.recorder, x.name, x.assetCode].join(' ')).includes(q); });
     var groups = new Map();
     rows.forEach(function (x) { if (!groups.has(x.transactionId)) groups.set(x.transactionId, []); groups.get(x.transactionId).push(x); });
     var all = Array.from(groups.values()), over = all.filter(function (g) { return g.some(late); });
@@ -294,7 +302,7 @@
     $('loans').replaceChildren.apply($('loans'), show.map(function (g) {
       var h = g[0], isLate = g.some(late), due = slashToIso(h.dueDate);
       return el.apply(null, ['article', { class: 'loan' },
-        el('div', { class: 'loan-h' }, el('div', {}, el('h3', {}, h.borrower || 'ไม่ระบุชื่อ'), el('p', { class: 'sub' }, [h.department, h.phone, 'ใบยืม ' + h.transactionId].filter(Boolean).join(' · '))),
+        el('div', { class: 'loan-h' }, el('div', {}, el('h3', {}, h.borrower || 'ไม่ระบุชื่อ'), el('p', { class: 'sub' }, [h.department, who(h.recorder), 'ใบยืม ' + h.transactionId].filter(Boolean).join(' · ')), telLink(h.phone)),
           el('div', { class: 'due' }, el('span', { class: 'tag ' + (isLate ? 'red' : 'green') }, isLate ? 'เกินกำหนด' : 'กำลังยืม'), el('p', { class: 'sub' }, 'กำหนดคืน ' + (due ? thai(due) : h.dueDate || 'ไม่ระบุ'))))
       ].concat(g.map(function (x) {
         return el('div', { class: 'loan-i' }, el('div', { class: 'nm' }, el('p', {}, icon(iconFor(x.name)), tidy(x.name)), el('span', { class: 'sub' }, tidy(x.assetCode) === '-' ? '' : tidy(x.assetCode))),
@@ -306,7 +314,7 @@
   function openReturn(x) {
     state.ret = { x: x, id: newId() };
     $('returnForm').reset(); $('returnErr').textContent = ''; $('rQty').removeAttribute('aria-invalid');
-    $('rInfo').textContent = tidy(x.name) + ' ยืมโดย ' + x.borrower + ' ค้างคืน ' + x.remainingQuantity;
+    $('rInfo').replaceChildren('รับคืนจาก', el('strong', {}, x.borrower || 'ไม่ระบุชื่อ'), tidy(x.name) + ' ค้างคืน ' + x.remainingQuantity, el('span', { class: 'sub' }, 'ใบยืม ' + x.transactionId));
     $('rQty').max = x.remainingQuantity; $('rQty').value = x.remainingQuantity; $('rDate').value = today(); dateHints();
     $('dlgReturn').showModal();
   }
@@ -351,6 +359,10 @@
   $('lq').addEventListener('input', renderLoans);
   $('barBtn').addEventListener('click', openBorrow);
   $('borrowForm').addEventListener('submit', submitBorrow);
+  $('isStaff').addEventListener('change', function () {
+    $('studentId').disabled = this.checked;
+    if (this.checked) { $('studentId').value = ''; $('studentId').removeAttribute('aria-invalid'); $('borrowErr').textContent = ''; }
+  });
   $('borrowForm').addEventListener('input', function (e) {
     state.requestId = '';
     if (e.target.hasAttribute('aria-invalid')) { e.target.removeAttribute('aria-invalid'); $('borrowErr').textContent = ''; }
